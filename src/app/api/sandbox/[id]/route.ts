@@ -2,9 +2,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db/client";
 import { workspaces } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
-import { getSandbox } from "@/lib/sandbox/client";
 import { getAuthedWorkspace } from "@/lib/api/get-authed-workspace";
-import { markWorkspaceStopped } from "@/lib/sandbox/mark-workspace-stopped";
+import { sandboxDisabledResponse } from "@/lib/sandbox/disabled-response";
 
 export async function GET(
   _req: Request,
@@ -12,38 +11,7 @@ export async function GET(
 ) {
   const result = await getAuthedWorkspace(params);
   if (result instanceof NextResponse) return result;
-  const { workspace } = result;
-
-  let sandbox = null;
-  let sandboxLost = false;
-  if (workspace.sandboxId) {
-    try {
-      sandbox = await getSandbox(workspace.sandboxId);
-    } catch (err) {
-      // Sandbox is dead (expired, crashed, etc.)
-      console.warn(
-        `[sandbox/${workspace.id}] Sandbox ${workspace.sandboxId} is unreachable` +
-        ` (workspace: "${workspace.name}", status was: ${workspace.status}).` +
-        ` ${workspace.snapshotId ? `Has snapshot ${workspace.snapshotId} for recovery.` : "No snapshot available."}` +
-        ` Error: ${err instanceof Error ? err.message : err}`,
-      );
-      sandboxLost = true;
-      await markWorkspaceStopped(workspace.id);
-    }
-  }
-
-  // Re-fetch workspace after potential status update
-  const current = sandboxLost
-    ? (await db.select().from(workspaces).where(eq(workspaces.id, workspace.id)))[0] ?? workspace
-    : workspace;
-
-  return NextResponse.json({
-    workspace: current,
-    sandbox,
-    // Signal to the client that the sandbox died so it can auto-recover
-    sandboxLost,
-    canRecover: sandboxLost && !!(current.snapshotId),
-  });
+  return sandboxDisabledResponse();
 }
 
 export async function PATCH(
@@ -53,15 +21,13 @@ export async function PATCH(
   const result = await getAuthedWorkspace(params);
   if (result instanceof NextResponse) return result;
   const { session, workspace } = result;
-
   const body = await req.json();
 
-  // If renaming, enforce unique names per user
   if (body.name) {
     const existing = await db
       .select({ id: workspaces.id, name: workspaces.name })
       .from(workspaces)
-      .where(and(eq(workspaces.userId, session.id)));
+      .where(eq(workspaces.userId, session.id));
     const conflict = existing.find(
       (w) => w.id !== workspace.id && w.name.toLowerCase() === body.name.toLowerCase(),
     );
