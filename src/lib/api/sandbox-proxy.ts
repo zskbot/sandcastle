@@ -3,23 +3,14 @@ import { getAuthedSandbox } from "./get-authed-sandbox";
 
 type Handler = (req: Request) => Promise<NextResponse>;
 
-interface ProxyGetOptions {
-  params?: (url: URL) => Record<string, string>;
-}
-
 interface ProxyPostOptions {
   required?: string[];
 }
 
-export function proxyGet({ params }: ProxyGetOptions = {}): Handler {
+export function proxyGet(): Handler {
   return async (req) => {
     const url = new URL(req.url);
-    const result = await getAuthedSandbox(url.searchParams.get("workspaceId"));
-    if (result instanceof NextResponse) return result;
-    return NextResponse.json(
-      { error: "Sandbox runtime unavailable", code: "SANDBOX_DISABLED" },
-      { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "3600" } },
-    );
+    return getAuthedSandbox(url.searchParams.get("workspaceId"));
   };
 }
 
@@ -33,11 +24,6 @@ export function proxyPost({ required = [] }: ProxyPostOptions = {}): Handler {
       }
     }
 
-    const result = await getAuthedSandbox(json.workspaceId as string | null);
-    if (result instanceof NextResponse) return result;
-    return NextResponse.json(
-      { error: "Sandbox runtime unavailable", code: "SANDBOX_DISABLED" },
-      { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "3600" } },
-    );
+    return getAuthedSandbox(json.workspaceId as string | null);
   };
 }
