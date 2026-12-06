@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { proxyGet } from "@/lib/api/sandbox-proxy";
 
-const proxy = proxyGet({
-  servicePath: "/files/read",
-  params: (url) => ({ path: url.searchParams.get("path")! }),
-});
+const proxy = proxyGet();
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
